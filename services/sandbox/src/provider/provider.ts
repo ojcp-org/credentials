@@ -771,7 +771,7 @@ export class SandboxProvider {
           : {}),
       };
     }
-    return { error_code: "unsupported_tool", message: `${tool} is not supported` };
+    return { error_code: "invalid_request", message: `${tool} is not supported` };
   }
 
   async #handleMcp(request: Request): Promise<Response> {
@@ -825,7 +825,7 @@ export class SandboxProvider {
             if (agentError) throw agentError;
             if (!args.success)
               return this.#error({
-                error_code: "invalid_arguments",
+                error_code: "invalid_request",
                 message: "Arguments don't match the tool.",
               });
             const result = await this.#call(tool, args.data, agent);
@@ -846,7 +846,7 @@ export class SandboxProvider {
                 internal_check_that_failed: error.kind,
                 why: error.message,
               });
-              return this.#error({ ojcp_version: OJCP_VERSION, ...wire });
+              return this.#error({ ...wire });
             }
             throw error;
           }
@@ -870,11 +870,21 @@ export class SandboxProvider {
     );
   }
 
+  /**
+   * An OJCP error envelope as an MCP tool error. Every error goes through here, so the envelope
+   * always carries `ojcp_version` (schemas/responses/error.json requires it).
+   */
   #error(error: Record<string, unknown>): {
     isError: true;
     content: Array<{ type: "text"; text: string }>;
+    structuredContent: Record<string, unknown>;
   } {
-    return { isError: true, content: [{ type: "text", text: JSON.stringify(error) }] };
+    const envelope = { ojcp_version: OJCP_VERSION, ...error };
+    return {
+      isError: true,
+      content: [{ type: "text", text: JSON.stringify(envelope) }],
+      structuredContent: envelope,
+    };
   }
 
   app(): Hono {
